@@ -1,0 +1,45 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build with PyInstaller
+        run: >
+          pyinstaller --noconfirm --clean --windowed --onedir
+          --name VideoReplacer
+          --collect-all imageio_ffmpeg
+          main.py
+
+      - name: Smoke test (ffmpeg is bundled)
+        shell: pwsh
+        run: |
+          $ff = Get-ChildItem -Recurse dist/VideoReplacer -Filter "ffmpeg*.exe" | Select-Object -First 1
+          if (-not $ff) { throw "ffmpeg.exe not found in the bundle" }
+          & $ff.FullName -version | Select-Object -First 1
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/VideoReplacer/* -DestinationPath VideoReplacer-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VideoReplacer-windows
+          path: VideoReplacer-windows.zip
